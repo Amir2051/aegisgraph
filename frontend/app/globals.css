@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, monospace;
+  --color-ink-950: #0a0c10;
+  --color-ink-900: #0f1218;
+  --color-ink-850: #141821;
+  --color-ink-800: #1a1f2a;
+  --color-ink-700: #262c3a;
+  --color-ink-500: #5b6478;
+  --color-ink-300: #a3abbd;
+  --color-ink-100: #e4e7ee;
+  --color-accent: #7aa2ff;
+}
+
+html { color-scheme: dark; }
+body { @apply bg-ink-950 text-ink-100 antialiased; }
+::selection { background: color-mix(in srgb, var(--color-accent) 35%, transparent); }

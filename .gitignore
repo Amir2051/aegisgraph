@@ -1,0 +1,25 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Runtime data: SQLite DB, evidence, reports, generated API key
+data/
+backend/data/
+*.db
+*.db-wal
+*.db-shm
+api_key
+
+# Frontend
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local env / secrets
+.env
+.env.*

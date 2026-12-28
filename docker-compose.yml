@@ -1,0 +1,114 @@
+# AegisGraph deployment topology
+#
+#   operator ──127.0.0.1:3000──▶ console ──▶ orchestrator (127.0.0.1:8700, bearer auth)
+#                                               │  spawns via restricted socket proxy
+#                                               ▼
+#            ┌──────── aegis_sandbox (internal: true, NO internet) ────────┐
+#            │  ephemeral worker containers  ──▶  aegis-gateway :8899     │
+#            └──────────────────────────────────────────┬──────────────────┘
+#                                                        │ aegis_egress (bridge)
+#                                                        ▼
+#                                         scope-checked, recorded upstream traffic
+#
+# Workers can reach ONLY the gateway. The gateway enforces ScopePolicy on every
+# request, pins DNS, rate-limits, and records SHA-256 evidence.
+
+name: aegisgraph
+
+services:
+  orchestrator:
+    build: ./backend
+    image: aegisgraph-core:latest
+    command: ["python", "-m", "app.cli", "serve"]
+    environment:
+      AEGIS_BIND_HOST: "0.0.0.0"            # inside the container only…
+      AEGIS_ALLOW_REMOTE_BIND: "1"          # …published to host loopback below
+      AEGIS_DATA_DIR: /data
+      AEGIS_API_KEY: ${AEGIS_API_KEY:?set AEGIS_API_KEY (python -c "import secrets;print(secrets.token_urlsafe(32))")}
+      AEGIS_CONFIG: /config/aegis.json
+      AEGIS_HEAVY_API_KEY: ${AEGIS_HEAVY_API_KEY:-}
+      DOCKER_HOST: tcp://docker-proxy:2375
+    volumes:
+      - aegis-data:/data
+      - ./config:/config:ro
+    ports:
+      - "127.0.0.1:8700:8700"               # never 0.0.0.0
+    networks: [control, llm]
+    depends_on: [gateway, docker-proxy]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  gateway:
+    image: aegisgraph-core:latest
+    command: ["python", "-m", "app.sandbox.proxy"]
+    hostname: aegis-gateway
+    environment:
+      AEGIS_DATA_DIR: /data
+      AEGIS_CONFIG: /config/aegis.json
+    volumes:
+      - aegis-data:/data                    # shared SQLite (WAL) + evidence store
+      - ./config:/config:ro
+    networks:
+      sandbox:
+        aliases: [aegis-gateway]
+      egress: {}
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  # Least-privilege Docker API: the orchestrator may create/kill containers,
+  # nothing else (no exec, no images pull, no volumes, no swarm).
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:latest
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      NETWORKS: 0
+      IMAGES: 0
+      EXEC: 0
+      VOLUMES: 0
+      INFO: 1
+    volumes:
+      - ${DOCKER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock:ro
+    networks: [control]
+    restart: unless-stopped
+
+  console:
+    build: ./frontend
+    environment:
+      AEGIS_BACKEND_URL: http://orchestrator:8700
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [control]
+    depends_on: [orchestrator]
+    read_only: true
+    tmpfs: ["/tmp"]
+    restart: unless-stopped
+
+  # Build-only: produces the ephemeral sandbox image used by DockerSandboxRunner.
+  worker-image:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.worker
+    image: aegisgraph-worker:latest
+    entrypoint: ["true"]
+    network_mode: none
+    restart: "no"
+    profiles: ["build"]
+
+networks:
+  sandbox:
+    name: aegis_sandbox                     # referenced by sandbox.network in config
+    internal: true                          # no route out; gateway is the only peer
+  egress: {}
+  control:
+    internal: true
+  llm: {}                                   # orchestrator → LLM endpoints (LiteLLM/vLLM/Ollama/API)
+
+volumes:
+  aegis-data: {}
