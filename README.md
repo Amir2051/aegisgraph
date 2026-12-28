@@ -1,5 +1,7 @@
 # AegisGraph
 
+[![CI](https://github.com/Amir2051/aegisgraph/actions/workflows/ci.yml/badge.svg)](https://github.com/Amir2051/aegisgraph/actions/workflows/ci.yml)
+
 A self-hosted multi-agent security & investigation orchestrator. It uses a
 dual-graph blackboard, a deterministic scope gate, sandboxed egress, HITL
 approval gates and evidence-grade reporting.
@@ -35,8 +37,8 @@ operator ─▶ Intake ─▶ ScopePolicy (narrowed / operator-confirmed)
 
 ```bash
 cd backend
-uv venv .venv && uv pip install --python .venv/bin/python -e ".[dev,mcp]"
-.venv/bin/pytest -q                       # 103 tests, deterministic, no network
+uv venv .venv && uv pip install --python .venv/bin/python -r pyproject.toml --extra dev --extra mcp
+AEGIS_ALLOW_UNSAFE_INPROCESS=1 .venv/bin/pytest -q   # 103 tests, deterministic, no network
 
 cd ../frontend && npm ci && npm run build
 ```
